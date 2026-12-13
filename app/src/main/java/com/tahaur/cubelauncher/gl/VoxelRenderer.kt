@@ -491,7 +491,6 @@ class VoxelRenderer : GLSurfaceView.Renderer {
     }
 
     fun onLongPressStart(screenX: Float, screenY: Float): Boolean {
-        if (!isBuildMode) return false
         val blocksSnapshot = worldBlocks
         val hit = Raycaster.raycast(
             screenX = screenX,
@@ -503,6 +502,13 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         ) ?: return false
 
         val picked = blocksSnapshot.firstOrNull { it.id == hit.blockId } ?: return false
+        if (!isBuildMode) {
+            if (picked.blockType == "WIDGET_JUKEBOX") {
+                widgetDataProvider?.openPreferredMusicApp()
+                return true
+            }
+            return false
+        }
         movingBlock = picked
         ghostWorldCell = GridVector3i(picked.x, picked.y, picked.z)
         ghostSpanX = picked.spanX
@@ -590,21 +596,19 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         blocks: List<WorldBlockEntity>,
         ignoreBlockId: Long
     ): Boolean {
-        for (cx in x until (x + spanX)) {
-            for (cy in y until (y + spanY)) {
-                for (cz in z until (z + spanZ)) {
-                    if (cx !in minIslandX..maxIslandX || cy !in 0..MAX_STACK_Y || cz !in -2..0) return false
-                    val occupied = blocks.any { b ->
-                        b.id != ignoreBlockId &&
-                            cx in b.x until (b.x + b.spanX) &&
-                            cy in b.y until (b.y + b.spanY) &&
-                            cz in b.z until (b.z + b.spanZ)
-                    }
-                    if (occupied) return false
-                }
-            }
-        }
-        return true
+        return GridOccupancy.isVolumeValidForPlacement(
+            x = x,
+            y = y,
+            z = z,
+            spanX = spanX,
+            spanY = spanY,
+            spanZ = spanZ,
+            minIslandX = minIslandX,
+            maxIslandX = maxIslandX,
+            maxStackY = MAX_STACK_Y,
+            blocks = blocks,
+            ignoreBlockId = ignoreBlockId
+        )
     }
 
     private fun initSkyQuad() {

@@ -78,6 +78,28 @@ object Raycaster {
         dy /= len
         dz /= len
 
+        return raycastWorldRay(ox, oy, oz, dx, dy, dz, blocks)
+    }
+
+    /**
+     * Performs discrete integer-grid AABB slab intersection for a normalized world-space ray.
+     */
+    fun raycastWorldRay(
+        ox: Float,
+        oy: Float,
+        oz: Float,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        blocks: List<RaycastBlock>
+    ): HitResult? {
+        if (blocks.isEmpty()) return null
+        val len = sqrt(dx * dx + dy * dy + dz * dz)
+        if (len < 1e-6f) return null
+        val ndx = dx / len
+        val ndy = dy / len
+        val ndz = dz / len
+
         var closestT = Float.MAX_VALUE
         var bestHit: HitResult? = null
 
@@ -91,16 +113,16 @@ object Raycaster {
 
             val hit = intersectAabb(
                 ox, oy, oz,
-                dx, dy, dz,
+                ndx, ndy, ndz,
                 minX, maxX, minY, maxY, minZ, maxZ
             ) ?: continue
 
             val t = hit.t
             if (t < closestT) {
                 closestT = t
-                val hx = ox + dx * t
-                val hy = oy + dy * t
-                val hz = oz + dz * t
+                val hx = ox + ndx * t
+                val hy = oy + ndy * t
+                val hz = oz + ndz * t
 
                 val hitCellX = floor(hx + 0.5f).toInt().coerceIn(block.x, block.x + block.spanX - 1)
                 val hitCellY = floor(hy + 0.5f).toInt().coerceIn(block.y, block.y + block.spanY - 1)

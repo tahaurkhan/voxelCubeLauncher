@@ -12,10 +12,19 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import com.tahaur.cubelauncher.data.prefs.MusicAppSelection
+import com.tahaur.cubelauncher.data.prefs.WeatherLocation
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 
 data class WidgetSnapshot(
     val timeText: String,
@@ -29,18 +38,34 @@ data class WidgetSnapshot(
     val trackTitle: String,
     val weatherTemp: String,
     val weatherCondition: String,
-    val stateVersion: Long
+    val stateVersion: Long,
+    val weatherCity: String = "New Delhi"
 )
+
+object WeatherCodeMapper {
+    fun describe(code: Int): String = when (code) {
+        0 -> "Clear Sky"
+        1, 2 -> "Partly Cloudy"
+        3 -> "Overcast"
+        45, 48 -> "Foggy"
+        51, 53, 55, 56, 57 -> "Drizzle"
+        61, 63, 65, 66, 67, 80, 81, 82 -> "Rain"
+        71, 73, 75, 77, 85, 86 -> "Snow"
+        95, 96, 99 -> "Thunderstorm"
+        else -> "Cloudy"
+    }
+}
 
 /**
  * Thread-safe live state aggregator and action dispatcher for Clock, Jukebox,
- * Search, Weather, and Battery/Torch widgets.
+ * Search, Weather (Open-Meteo), and Battery/Torch widgets.
  */
 class WidgetDataProvider(private val context: Context) {
 
     private val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    private val weatherExecutor = Executors.newSingleThreadExecutor()
 
     private val timeFormat = ThreadLocal.withInitial {
         SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -53,11 +78,18 @@ class WidgetDataProvider(private val context: Context) {
     private var torchOn: Boolean = false
 
     @Volatile
-    private var trackIndex: Int = 0
+    private var musicApp: MusicAppSelection = MusicAppSelection()
 
     @Volatile
-    private var weatherIndex: Int = 0
+    private var weatherLocation: WeatherLocation = WeatherLocation()
 
+    @Volatile
+    private var liveWeatherTemp: String = "--°C"
+
+    @Volatile
+    private var liveWeatherCondition: String = "Loading..."
+
+    private val isFetchingWeather = AtomicBoolean(false)
     private val versionCounter = AtomicLong(1L)
 
     @Volatile
@@ -68,6 +100,9 @@ class WidgetDataProvider(private val context: Context) {
 
     @Volatile
     private var lastMusicActive: Boolean? = null
+
+    @Volatile
+    private var lastWeatherFetchMs: Long = 0L
 
     private var flashCameraId: String? = null
 
@@ -95,26 +130,33 @@ class WidgetDataProvider(private val context: Context) {
             cameraManager.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper()))
         } catch (_: Exception) {
         }
+        refreshWeather()
     }
 
     fun release() {
+        weatherExecutor.shutdownNow()
         try {
             cameraManager.unregisterTorchCallback(torchCallback)
         } catch (_: Exception) {
         }
     }
 
-    private val demoTracks = listOf(
-        "C418 - Sweden",
-        "C418 - Wet Hands",
-        "Lena Raine - Pigstep"
-    )
+    fun setWeatherLocation(location: WeatherLocation) {
+        val changed = location != weatherLocation
+        weatherLocation = location
+        if (changed) {
+            liveWeatherCondition = "Refreshing..."
+            versionCounter.incrementAndGet()
+            refreshWeather()
+        }
+    }
 
-    private val weatherStates = listOf(
-        "24°C" to "Clear Sky",
-        "21°C" to "Partly Cloudy",
-        "18°C" to "Light Rain"
-    )
+    fun setMusicApp(selection: MusicAppSelection) {
+        if (selection != musicApp) {
+            musicApp = selection
+            versionCounter.incrementAndGet()
+        }
+    }
 
     fun currentSnapshot(): WidgetSnapshot {
         val nowMillis = System.currentTimeMillis()
@@ -133,10 +175,14 @@ class WidgetDataProvider(private val context: Context) {
             versionCounter.incrementAndGet()
         }
 
+        if (nowMillis - lastWeatherFetchMs > WEATHER_AUTO_REFRESH_MS) {
+            refreshWeather()
+        }
+
         val now = Date(nowMillis)
         val cal = java.util.Calendar.getInstance().apply { time = now }
-
-        val (temp, cond) = weatherStates[weatherIndex % weatherStates.size]
+        val playerLabel = musicApp.label ?: "System Player"
+        val musicSubtitle = if (isPlaying) "$playerLabel • Active" else "$playerLabel • Ready"
 
         return WidgetSnapshot(
             timeText = timeFormat.get()!!.format(now),
@@ -147,10 +193,11 @@ class WidgetDataProvider(private val context: Context) {
             batteryPercent = batteryPct,
             isTorchOn = torchOn,
             isMusicPlaying = isPlaying,
-            trackTitle = demoTracks[trackIndex % demoTracks.size],
-            weatherTemp = temp,
-            weatherCondition = cond,
-            stateVersion = versionCounter.get()
+            trackTitle = musicSubtitle,
+            weatherTemp = liveWeatherTemp,
+            weatherCondition = liveWeatherCondition,
+            stateVersion = versionCounter.get(),
+            weatherCity = weatherLocation.city
         )
     }
 
@@ -173,13 +220,84 @@ class WidgetDataProvider(private val context: Context) {
 
     fun nextTrack() {
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
-        trackIndex = (trackIndex + 1) % demoTracks.size
         versionCounter.incrementAndGet()
     }
 
+    fun openPreferredMusicApp() {
+        val pkg = musicApp.packageName
+        if (pkg != null) {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (launchIntent != null) {
+                try {
+                    context.startActivity(launchIntent)
+                    return
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to open selected music app $pkg", e)
+                }
+            }
+        }
+        try {
+            val musicIntent = Intent.makeMainSelectorActivity(
+                Intent.ACTION_MAIN,
+                Intent.CATEGORY_APP_MUSIC
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(musicIntent)
+        } catch (e: Exception) {
+            Log.w(TAG, "No music app available to launch", e)
+        }
+    }
+
     fun refreshWeather() {
-        weatherIndex = (weatherIndex + 1) % weatherStates.size
-        versionCounter.incrementAndGet()
+        if (!isFetchingWeather.compareAndSet(false, true)) return
+        val loc = weatherLocation
+        lastWeatherFetchMs = System.currentTimeMillis()
+        try {
+            weatherExecutor.execute {
+                try {
+                    val endpoint = "https://api.open-meteo.com/v1/forecast" +
+                        "?latitude=${loc.latitude}&longitude=${loc.longitude}" +
+                        "&current=temperature_2m,weather_code"
+                    val body = httpGet(endpoint)
+                    val current = JSONObject(body).getJSONObject("current")
+                    val tempC = current.getDouble("temperature_2m").roundToInt()
+                    val code = current.getInt("weather_code")
+                    liveWeatherTemp = "${tempC}°C"
+                    liveWeatherCondition = WeatherCodeMapper.describe(code)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Weather fetch failed", e)
+                    if (liveWeatherTemp == "--°C") {
+                        liveWeatherCondition = "Offline • Tap retry"
+                    }
+                } finally {
+                    isFetchingWeather.set(false)
+                    versionCounter.incrementAndGet()
+                }
+            }
+        } catch (_: Exception) {
+            isFetchingWeather.set(false)
+        }
+    }
+
+    fun geocodeCity(cityQuery: String): WeatherLocation? {
+        val trimmed = cityQuery.trim()
+        if (trimmed.isEmpty()) return null
+        return try {
+            val encoded = URLEncoder.encode(trimmed, "UTF-8")
+            val endpoint = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=1&language=en&format=json"
+            val body = httpGet(endpoint)
+            val results = JSONObject(body).optJSONArray("results") ?: return null
+            if (results.length() == 0) return null
+            val first = results.getJSONObject(0)
+            val name = first.getString("name")
+            val lat = first.getDouble("latitude")
+            val lon = first.getDouble("longitude")
+            WeatherLocation(city = name, latitude = lat, longitude = lon)
+        } catch (e: Exception) {
+            Log.w(TAG, "City geocoding failed for $trimmed", e)
+            null
+        }
     }
 
     fun launchSearch() {
@@ -207,7 +325,22 @@ class WidgetDataProvider(private val context: Context) {
         }
     }
 
+    private fun httpGet(urlString: String): String {
+        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            connectTimeout = HTTP_TIMEOUT_MS
+            readTimeout = HTTP_TIMEOUT_MS
+            requestMethod = "GET"
+        }
+        return try {
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private companion object {
         const val TAG = "WidgetDataProvider"
+        const val HTTP_TIMEOUT_MS = 6000
+        const val WEATHER_AUTO_REFRESH_MS = 15 * 60_000L
     }
 }

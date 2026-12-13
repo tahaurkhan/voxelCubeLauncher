@@ -27,7 +27,9 @@ import com.tahaur.cubelauncher.data.InstalledApp
 import com.tahaur.cubelauncher.data.db.LauncherDatabase
 import com.tahaur.cubelauncher.data.db.WorldBlockEntity
 import com.tahaur.cubelauncher.data.prefs.LauncherPrefs
+import com.tahaur.cubelauncher.data.prefs.MusicAppSelection
 import com.tahaur.cubelauncher.data.prefs.ThemePreference
+import com.tahaur.cubelauncher.data.prefs.WeatherLocation
 import com.tahaur.cubelauncher.gl.VoxelGLSurfaceView
 import com.tahaur.cubelauncher.gl.VoxelRenderer
 import com.tahaur.cubelauncher.ui.HotbarSlotItem
@@ -90,8 +92,19 @@ class MainActivity : ComponentActivity() {
             val baseplateWidth by prefs.baseplateWidthFlow.collectAsState(initial = 15)
             val allowDuplicateApps by prefs.allowDuplicateAppsFlow.collectAsState(initial = false)
             val savedHotbarRecords by prefs.hotbarSlotsFlow.collectAsState(initial = null)
+            val weatherLocation by prefs.weatherLocationFlow.collectAsState(initial = WeatherLocation())
+            val musicApp by prefs.musicAppFlow.collectAsState(initial = MusicAppSelection())
+            var weatherStatusMessage by remember { mutableStateOf<String?>(null) }
 
             val resolvedTheme = themePreference.resolve(isSystemDark)
+
+            LaunchedEffect(weatherLocation) {
+                widgetDataProvider.setWeatherLocation(weatherLocation)
+            }
+
+            LaunchedEffect(musicApp) {
+                widgetDataProvider.setMusicApp(musicApp)
+            }
 
             LaunchedEffect(worldBlocks) {
                 surfaceView.setWorldBlocks(worldBlocks)
@@ -245,6 +258,9 @@ class MainActivity : ComponentActivity() {
                     themePreference = themePreference,
                     baseplateWidth = baseplateWidth,
                     allowDuplicateApps = allowDuplicateApps,
+                    weatherLocation = weatherLocation,
+                    weatherStatusMessage = weatherStatusMessage,
+                    musicApp = musicApp,
                     pendingBreakBlock = pendingBreakBlock,
                     savedHotbarRecords = savedHotbarRecords,
                     onToggleBuildMode = { isBuildModeState = !isBuildModeState },
@@ -276,6 +292,27 @@ class MainActivity : ComponentActivity() {
                     onToggleAllowDuplicateApps = { allow ->
                         scope.launch(Dispatchers.IO) {
                             prefs.setAllowDuplicateApps(allow)
+                        }
+                    },
+                    onUpdateWeatherCity = { query ->
+                        weatherStatusMessage = "Searching..."
+                        scope.launch(Dispatchers.IO) {
+                            val resolved = widgetDataProvider.geocodeCity(query)
+                            if (resolved != null) {
+                                prefs.setWeatherLocation(resolved)
+                                withContext(Dispatchers.Main) {
+                                    weatherStatusMessage = "Updated: ${resolved.city}"
+                                }
+                            } else {
+                                withContext(Dispatchers.Main) {
+                                    weatherStatusMessage = "City not found"
+                                }
+                            }
+                        }
+                    },
+                    onSelectMusicApp = { pkg, label ->
+                        scope.launch(Dispatchers.IO) {
+                            prefs.setMusicApp(pkg, label)
                         }
                     },
                     onOpenDefaultHomeSettings = {

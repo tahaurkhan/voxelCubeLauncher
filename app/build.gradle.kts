@@ -54,4 +54,6 @@ dependencies {
     ksp("androidx.room:room-compiler:2.7.1")
 
     implementation("androidx.datastore:datastore-preferences:1.1.3")
+
+    testImplementation("junit:junit:4.13.2")
 }

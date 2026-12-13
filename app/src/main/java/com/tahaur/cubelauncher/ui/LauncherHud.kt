@@ -21,7 +21,9 @@ import com.tahaur.cubelauncher.camera.CameraController
 import com.tahaur.cubelauncher.data.InstalledApp
 import com.tahaur.cubelauncher.data.db.WorldBlockEntity
 import com.tahaur.cubelauncher.data.prefs.HotbarSlotRecord
+import com.tahaur.cubelauncher.data.prefs.MusicAppSelection
 import com.tahaur.cubelauncher.data.prefs.ThemePreference
+import com.tahaur.cubelauncher.data.prefs.WeatherLocation
 import com.tahaur.cubelauncher.widgets.WidgetSnapshot
 import com.tahaur.cubelauncher.widgets.WidgetTexturePainter
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,9 @@ fun LauncherHud(
     themePreference: ThemePreference,
     baseplateWidth: Int,
     allowDuplicateApps: Boolean,
+    weatherLocation: WeatherLocation,
+    weatherStatusMessage: String?,
+    musicApp: MusicAppSelection,
     pendingBreakBlock: WorldBlockEntity?,
     savedHotbarRecords: List<HotbarSlotRecord?>?,
     onToggleBuildMode: () -> Unit,
@@ -46,6 +51,8 @@ fun LauncherHud(
     onSelectThemePreference: (ThemePreference) -> Unit,
     onApplyBaseplateWidth: (newWidth: Int, removeOuterBlocks: Boolean) -> Unit,
     onToggleAllowDuplicateApps: (Boolean) -> Unit,
+    onUpdateWeatherCity: (String) -> Unit,
+    onSelectMusicApp: (packageName: String?, label: String?) -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onResetLayout: () -> Unit,
     onDropAppToBaseplate: (packageName: String, label: String) -> Unit,
@@ -268,10 +275,16 @@ fun LauncherHud(
             themePreference = themePreference,
             baseplateWidth = baseplateWidth,
             allowDuplicateApps = allowDuplicateApps,
+            weatherLocation = weatherLocation,
+            weatherStatusMessage = weatherStatusMessage,
+            musicApp = musicApp,
+            installedApps = inventoryApps,
             worldBlocks = worldBlocks,
             onSelectTheme = onSelectThemePreference,
             onApplyBaseplateWidth = onApplyBaseplateWidth,
             onToggleAllowDuplicateApps = onToggleAllowDuplicateApps,
+            onUpdateWeatherCity = onUpdateWeatherCity,
+            onSelectMusicApp = onSelectMusicApp,
             onOpenDefaultHomeSettings = {
                 isSettingsOpen = false
                 onOpenDefaultHomeSettings()

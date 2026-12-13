@@ -14,4 +14,7 @@ captures/
 *.aab
 *.dex
 *.class
-*.md
+/PLAN.md
+/ARCHITECTURE.md
+/SKILL.md
+/UPDATE.md

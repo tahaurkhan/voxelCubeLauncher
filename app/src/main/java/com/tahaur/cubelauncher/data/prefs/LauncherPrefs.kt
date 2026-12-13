@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -95,6 +96,17 @@ data class HotbarSlotRecord(
     val spanZ: Int
 )
 
+data class WeatherLocation(
+    val city: String = "New Delhi",
+    val latitude: Double = 28.6139,
+    val longitude: Double = 77.2090
+)
+
+data class MusicAppSelection(
+    val packageName: String? = null,
+    val label: String? = null
+)
+
 /**
  * Jetpack DataStore persistence for camera_mode, environment_theme, page_count, and hotbar_slots.
  */
@@ -107,6 +119,11 @@ class LauncherPrefs(private val context: Context) {
         val PAGE_COUNT = intPreferencesKey("page_count")
         val BASEPLATE_WIDTH = intPreferencesKey("baseplate_width")
         val ALLOW_DUPLICATE_APPS = booleanPreferencesKey("allow_duplicate_apps")
+        val WEATHER_CITY = stringPreferencesKey("weather_city")
+        val WEATHER_LAT = doublePreferencesKey("weather_lat")
+        val WEATHER_LON = doublePreferencesKey("weather_lon")
+        val MUSIC_APP_PACKAGE = stringPreferencesKey("music_app_package")
+        val MUSIC_APP_LABEL = stringPreferencesKey("music_app_label")
     }
 
     private val safeDataFlow: Flow<Preferences> = context.launcherDataStore.data.catch { e ->
@@ -142,6 +159,21 @@ class LauncherPrefs(private val context: Context) {
         parseHotbarJson(json)
     }
 
+    val weatherLocationFlow: Flow<WeatherLocation> = safeDataFlow.map { prefs ->
+        WeatherLocation(
+            city = prefs[Keys.WEATHER_CITY] ?: "New Delhi",
+            latitude = prefs[Keys.WEATHER_LAT] ?: 28.6139,
+            longitude = prefs[Keys.WEATHER_LON] ?: 77.2090
+        )
+    }
+
+    val musicAppFlow: Flow<MusicAppSelection> = safeDataFlow.map { prefs ->
+        MusicAppSelection(
+            packageName = prefs[Keys.MUSIC_APP_PACKAGE],
+            label = prefs[Keys.MUSIC_APP_LABEL]
+        )
+    }
+
     suspend fun setCameraMode(mode: CameraController.Mode) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.CAMERA_MODE] = mode.name
@@ -169,6 +201,26 @@ class LauncherPrefs(private val context: Context) {
     suspend fun setPageCount(count: Int) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.PAGE_COUNT] = count.coerceAtLeast(1)
+        }
+    }
+
+    suspend fun setWeatherLocation(location: WeatherLocation) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.WEATHER_CITY] = location.city
+            prefs[Keys.WEATHER_LAT] = location.latitude
+            prefs[Keys.WEATHER_LON] = location.longitude
+        }
+    }
+
+    suspend fun setMusicApp(packageName: String?, label: String?) {
+        context.launcherDataStore.edit { prefs ->
+            if (packageName == null || label == null) {
+                prefs.remove(Keys.MUSIC_APP_PACKAGE)
+                prefs.remove(Keys.MUSIC_APP_LABEL)
+            } else {
+                prefs[Keys.MUSIC_APP_PACKAGE] = packageName
+                prefs[Keys.MUSIC_APP_LABEL] = label
+            }
         }
     }
 

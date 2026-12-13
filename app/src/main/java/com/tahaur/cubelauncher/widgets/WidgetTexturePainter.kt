@@ -162,8 +162,8 @@ class WidgetTexturePainter {
         canvas.drawText(s.trackTitle, 172f, h * 0.65f, paint)
 
         paint.color = Color.parseColor("#FFB0BEC5")
-        paint.textSize = 20f
-        canvas.drawText("Tap: Play/Pause  •  2xTap: Next", 172f, h * 0.83f, paint)
+        paint.textSize = 18f
+        canvas.drawText("Tap: Play  •  2x: Next  •  Hold: App", 172f, h * 0.83f, paint)
     }
 
     private fun drawSearchBar(canvas: Canvas, w: Int, h: Int) {
@@ -201,12 +201,12 @@ class WidgetTexturePainter {
 
         paint.textAlign = Paint.Align.CENTER
         paint.color = Color.parseColor("#FF80CBC4")
-        paint.textSize = 44f
-        canvas.drawText(s.weatherCondition, w / 2f, h * 0.68f, paint)
+        paint.textSize = 42f
+        canvas.drawText(s.weatherCondition, w / 2f, h * 0.65f, paint)
 
         paint.color = Color.parseColor("#FFB0BEC5")
         paint.textSize = 26f
-        canvas.drawText("Tap to cycle conditions", w / 2f, h * 0.84f, paint)
+        canvas.drawText("${s.weatherCity} • Tap to refresh", w / 2f, h * 0.84f, paint)
     }
 
     private companion object {

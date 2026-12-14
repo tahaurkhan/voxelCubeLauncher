@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111622"/>
+      <stop offset="55%" stop-color="#192338"/>
+      <stop offset="100%" stop-color="#22314D"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141821" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#1E2433" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="badgeGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2E7D32"/>
+      <stop offset="100%" stop-color="#43A047"/>
+    </linearGradient>
+    <clipPath id="previewClip">
+      <rect x="660" y="56" width="492" height="518" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <!-- Studio Background -->
+  <rect width="1200" height="630" fill="url(#skyGrad)"/>
+
+  <!-- Left Info Card -->
+  <rect x="48" y="56" width="585" height="518" rx="16" fill="url(#cardGrad)" stroke="#4D5870" stroke-width="2.5"/>
+
+  <!-- Release Pill -->
+  <rect x="84" y="94" width="275" height="34" rx="6" fill="url(#badgeGrad)" stroke="#69F0AE" stroke-width="1.5"/>
+  <text x="221" y="116" text-anchor="middle" font-family="monospace, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF">v1.0.0 RELEASE • ANDROID 8.0+</text>
+
+  <!-- Title -->
+  <text x="84" y="190" font-family="system-ui, -apple-system, sans-serif" font-size="48" font-weight="800" fill="#FFFFFF">VoxelCubeLauncher</text>
+  <text x="84" y="228" font-family="system-ui, -apple-system, sans-serif" font-size="21" font-weight="500" fill="#A8B8D0">Minecraft-Inspired 3D Voxel Android Home Launcher</text>
+
+  <!-- Feature Pills -->
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600">
+    <rect x="84" y="264" width="510" height="44" rx="8" fill="#1B2230" stroke="#3A455C" stroke-width="1.5"/>
+    <rect x="98" y="276" width="20" height="20" rx="3" fill="#69F0AE"/>
+    <text x="132" y="292" fill="#E8EEF7">Pure OpenGL ES 3.0 Engine — Zero Game Engine Bloat</text>
+
+    <rect x="84" y="320" width="510" height="44" rx="8" fill="#1B2230" stroke="#3A455C" stroke-width="1.5"/>
+    <rect x="98" y="332" width="20" height="20" rx="3" fill="#82B1FF"/>
+    <text x="132" y="348" fill="#E8EEF7">1D Swipe Track + First-Person Hand &amp; 360° Orbit Mode</text>
+
+    <rect x="84" y="376" width="510" height="44" rx="8" fill="#1B2230" stroke="#3A455C" stroke-width="1.5"/>
+    <rect x="98" y="388" width="20" height="20" rx="3" fill="#FFCA28"/>
+    <text x="132" y="404" fill="#E8EEF7">Live Weather, Jukebox Player, Clock, Torch &amp; Search Cubes</text>
+
+    <rect x="84" y="432" width="510" height="44" rx="8" fill="#1B2230" stroke="#3A455C" stroke-width="1.5"/>
+    <rect x="98" y="444" width="20" height="20" rx="3" fill="#FF8A80"/>
+    <text x="132" y="460" fill="#E8EEF7">Build Mode, Room Persistence &amp; Grass/Oak/Obsidian Themes</text>
+  </g>
+
+  <!-- GitHub Footer -->
+  <rect x="84" y="502" width="510" height="42" rx="8" fill="#252D3D" stroke="#69F0AE" stroke-width="1.5"/>
+  <text x="339" y="529" text-anchor="middle" font-family="monospace, sans-serif" font-size="16" font-weight="bold" fill="#69F0AE">github.com/tahaurkhan/voxelCubeLauncher</text>
+
+  <!-- Right Side: Real App Screenshot -->
+  <image href="preview-hero.jpg" x="660" y="56" width="492" height="518" preserveAspectRatio="xMidYMid slice" clip-path="url(#previewClip)"/>
+  <rect x="660" y="56" width="492" height="518" rx="16" fill="none" stroke="#4D5870" stroke-width="2.5"/>
+</svg>

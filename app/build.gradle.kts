@@ -14,6 +14,10 @@ val localProps = Properties().apply {
     }
 }
 
+base {
+    archivesName.set("VoxelCubeLauncher")
+}
+
 android {
     namespace = "com.tahaur.cubelauncher"
     compileSdk = 35

@@ -4,6 +4,11 @@ A lightweight, Minecraft-inspired **3D Voxel Android Home Launcher** (`com.tahau
 
 Installed apps and built-in widgets live as interactive 3D cubes on a floating voxel baseplate.
 
+<p align="center">
+  <img src="docs/images/preview-hero.jpg" alt="VoxelCubeLauncher Hero Preview" width="48%" />
+  <img src="docs/images/preview-showcase.jpg" alt="VoxelCubeLauncher Multi-View Showcase" width="48%" />
+</p>
+
 ---
 
 ## Core V1 Features

@@ -3,8 +3,10 @@ package com.tahaur.cubelauncher.gl
 import android.annotation.SuppressLint
 import android.content.Context
 import android.opengl.GLSurfaceView
+import android.os.Build
 import android.util.Log
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.VelocityTracker
@@ -12,6 +14,7 @@ import android.view.ViewConfiguration
 import com.tahaur.cubelauncher.camera.CameraController
 import com.tahaur.cubelauncher.data.InstalledApp
 import com.tahaur.cubelauncher.data.db.WorldBlockEntity
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -22,6 +25,11 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
 
     private val voxelRenderer: VoxelRenderer
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val density = resources.displayMetrics.density
+    private val swipeUpMinDistancePx = 56f * density
+    private val swipeUpOrbitDistancePx = 96f * density
+
+    private var onSwipeUpInventory: (() -> Unit)? = null
 
     private var velocityTracker: VelocityTracker? = null
     private var downX: Float = 0.0f
@@ -167,6 +175,25 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
         voxelRenderer.callbacks = callbacks
     }
 
+    fun setOnSwipeUpInventoryListener(listener: () -> Unit) {
+        onSwipeUpInventory = listener
+    }
+
+    fun performSnapHaptic() {
+        post { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    }
+
+    fun performInvalidHaptic() {
+        post {
+            val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
+            }
+            performHapticFeedback(constant)
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleGestureDetector.onTouchEvent(event)
@@ -189,7 +216,9 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
                 isMovingBlock = false
                 wasPinching = false
                 cumulativePinchScale = 1.0f
-                queueEvent { voxelRenderer.onTouchDown() }
+                val tx = event.x
+                val ty = event.y
+                queueEvent { voxelRenderer.onTouchDown(tx, ty) }
                 return true
             }
 
@@ -198,6 +227,7 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
                 wasPinching = true
                 lastTouchX = event.x
                 lastTouchY = event.y
+                queueEvent { voxelRenderer.onTouchRelease() }
                 return true
             }
 
@@ -229,6 +259,7 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
                 velocityTracker?.addMovement(event)
                 if (!hasDragged && hypot(event.x - downX, event.y - downY) > touchSlop) {
                     hasDragged = true
+                    queueEvent { voxelRenderer.onTouchRelease() }
                 }
                 val now = System.nanoTime()
                 val dx = event.x - lastTouchX
@@ -248,19 +279,37 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
                     isMovingBlock = false
                     velocityTracker?.recycle()
                     velocityTracker = null
-                    queueEvent { voxelRenderer.onMoveDragEnd() }
+                    queueEvent {
+                        voxelRenderer.onTouchRelease()
+                        voxelRenderer.onMoveDragEnd()
+                    }
                     return true
                 }
 
+                queueEvent { voxelRenderer.onTouchRelease() }
+
+                val totalDx = event.x - downX
+                val totalDy = event.y - downY
                 val wasDrag = hasDragged
                 val pinched = wasPinching
                 velocityTracker?.let { tracker ->
                     tracker.addMovement(event)
                     tracker.computeCurrentVelocity(1000)
                     val vx = tracker.xVelocity
+                    val vy = tracker.yVelocity
                     tracker.recycle()
                     velocityTracker = null
-                    if (wasDrag && !pinched && !scaleGestureDetector.isInProgress) {
+
+                    val isTrackMode = voxelRenderer.currentCameraMode == CameraController.Mode.TRACK_1D
+                    val isSwipeUp = !pinched && !scaleGestureDetector.isInProgress && if (isTrackMode) {
+                        totalDy < -swipeUpMinDistancePx && abs(totalDy) > abs(totalDx) * 1.25f
+                    } else {
+                        vy < -1100f && totalDy < -swipeUpOrbitDistancePx && abs(totalDy) > abs(totalDx) * 1.5f
+                    }
+
+                    if (isSwipeUp) {
+                        onSwipeUpInventory?.invoke()
+                    } else if (wasDrag && !pinched && !scaleGestureDetector.isInProgress) {
                         queueEvent { voxelRenderer.onFling(vx) }
                     }
                 }
@@ -272,6 +321,7 @@ class VoxelGLSurfaceView(context: Context) : GLSurfaceView(context) {
                     isMovingBlock = false
                     queueEvent { voxelRenderer.onMoveDragEnd() }
                 }
+                queueEvent { voxelRenderer.onTouchRelease() }
                 velocityTracker?.recycle()
                 velocityTracker = null
                 return true

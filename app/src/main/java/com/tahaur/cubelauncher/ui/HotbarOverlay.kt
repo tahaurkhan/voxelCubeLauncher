@@ -59,8 +59,25 @@ fun HotbarOverlay(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .pointerInput(Unit) {
-                detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -18f) {
+                var accumulatedDragY = 0f
+                var triggered = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        accumulatedDragY = 0f
+                        triggered = false
+                    },
+                    onDragEnd = {
+                        accumulatedDragY = 0f
+                        triggered = false
+                    },
+                    onDragCancel = {
+                        accumulatedDragY = 0f
+                        triggered = false
+                    }
+                ) { _, dragAmount ->
+                    accumulatedDragY += dragAmount
+                    if (!triggered && accumulatedDragY < -36f) {
+                        triggered = true
                         onSwipeUpInventory()
                     }
                 }
@@ -106,20 +123,22 @@ fun HotbarOverlay(
                         .size(48.dp)
                         .background(
                             if (isSelected) Color(0xFF28303D) else Color(0xFF1E232C),
-                            RoundedCornerShape(4.dp)
+                            RoundedCornerShape(6.dp)
                         )
-                        .border(borderWidth, borderColor, RoundedCornerShape(4.dp))
+                        .border(borderWidth, borderColor, RoundedCornerShape(6.dp))
                         .clickable { onSlotSelected(index) }
                         .padding(4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (item != null) {
-                        if (item.iconBitmap != null) {
+                        if (item.blockType == "APP" && item.iconBitmap != null) {
                             Image(
                                 bitmap = item.iconBitmap,
                                 contentDescription = item.label,
                                 modifier = Modifier.fillMaxSize()
                             )
+                        } else if (item.blockType != "APP") {
+                            WidgetHotbarBadge(item = item)
                         } else {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,5 +170,42 @@ fun HotbarOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WidgetHotbarBadge(item: HotbarSlotItem) {
+    val (glyph, bgColor, accentColor) = when (item.blockType) {
+        "WIDGET_SEARCH", "WIDGET_SEARCH_4" -> Triple("🔍", Color(0xFF222A42), Color(0xFF82B1FF))
+        "WIDGET_DIGITAL_CLOCK" -> Triple("🕒", Color(0xFF17283D), Color(0xFF42A5F5))
+        "WIDGET_ANALOG_CLOCK" -> Triple("🕰", Color(0xFF2A2420), Color(0xFFD7CCC8))
+        "WIDGET_JUKEBOX" -> Triple("🎵", Color(0xFF332118), Color(0xFFFFD54F))
+        "WIDGET_WEATHER" -> Triple("☀", Color(0xFF142E33), Color(0xFF80CBC4))
+        "WIDGET_TORCH" -> Triple("🔦", Color(0xFF2E2616), Color(0xFFFFCA28))
+        else -> Triple("⬛", Color(0xFF242934), Color(0xFF69F0AE))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(5.dp))
+            .background(bgColor)
+            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(5.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = glyph,
+            fontSize = 18.sp,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
+        Text(
+            text = "${item.spanX}×${item.spanY}",
+            color = accentColor,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 1.dp)
+        )
     }
 }

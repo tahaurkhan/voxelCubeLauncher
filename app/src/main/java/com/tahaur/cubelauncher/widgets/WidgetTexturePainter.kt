@@ -79,19 +79,19 @@ class WidgetTexturePainter {
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val cx = w / 2f
-        val cy = h * 0.44f
+        val cy = h * 0.42f
         paint.color = if (s.isTorchOn) Color.parseColor("#FFFFD54F") else Color.parseColor("#FF546E7A")
-        canvas.drawCircle(cx, cy, 48f, paint)
+        canvas.drawCircle(cx, cy, 52f, paint)
 
-        paint.color = Color.WHITE
+        paint.color = if (s.isTorchOn) Color.parseColor("#FF181B22") else Color.WHITE
         paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.DEFAULT_BOLD
-        paint.textSize = 26f
-        canvas.drawText(if (s.isTorchOn) "TORCH ON" else "TORCH OFF", cx, cy + 8f, paint)
+        paint.textSize = 32f
+        canvas.drawText(if (s.isTorchOn) "ON" else "OFF", cx, cy + 11f, paint)
 
         paint.color = if (s.batteryPercent > 20) Color.parseColor("#FF69F0AE") else Color.parseColor("#FFFF5252")
-        paint.textSize = 30f
-        canvas.drawText("${s.batteryPercent}%", cx, h - 34f, paint)
+        paint.textSize = 34f
+        canvas.drawText("${s.batteryPercent}%", cx, h - 32f, paint)
     }
 
     private fun drawAnalogClock(canvas: Canvas, w: Int, h: Int, s: WidgetSnapshot) {
@@ -132,11 +132,11 @@ class WidgetTexturePainter {
         }
 
         paint.color = Color.WHITE
-        paint.textSize = 86f
-        canvas.drawText(s.timeText, w / 2f, h * 0.55f, paint)
+        paint.textSize = 88f
+        canvas.drawText(s.timeText, w / 2f, h * 0.54f, paint)
 
         paint.color = Color.parseColor("#FF90CAF9")
-        paint.textSize = 32f
+        paint.textSize = 36f
         canvas.drawText(s.dateText, w / 2f, h * 0.80f, paint)
     }
 
@@ -145,25 +145,26 @@ class WidgetTexturePainter {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         // Disc icon on left
-        val discCx = 92f
+        val discCx = 94f
         val discCy = h / 2f
         paint.color = if (s.isMusicPlaying) Color.parseColor("#FF69F0AE") else Color.parseColor("#FF78909C")
-        canvas.drawCircle(discCx, discCy, 52f, paint)
+        canvas.drawCircle(discCx, discCy, 56f, paint)
         paint.color = Color.parseColor("#FF1A1412")
-        canvas.drawCircle(discCx, discCy, 16f, paint)
+        canvas.drawCircle(discCx, discCy, 18f, paint)
 
         paint.color = Color.WHITE
         paint.typeface = Typeface.DEFAULT_BOLD
-        paint.textSize = 34f
-        canvas.drawText(if (s.isMusicPlaying) "▶ PLAYING" else "❚❚ PAUSED", 172f, h * 0.42f, paint)
+        paint.textSize = 38f
+        canvas.drawText(if (s.isMusicPlaying) "▶ PLAYING" else "❚❚ PAUSED", 174f, h * 0.44f, paint)
 
+        val displayTitle = if (s.trackTitle.length > 18) {
+            s.trackTitle.take(17) + "…"
+        } else {
+            s.trackTitle
+        }
         paint.color = Color.parseColor("#FFFFD54F")
-        paint.textSize = 26f
-        canvas.drawText(s.trackTitle, 172f, h * 0.65f, paint)
-
-        paint.color = Color.parseColor("#FFB0BEC5")
-        paint.textSize = 18f
-        canvas.drawText("Tap: Play  •  2x: Next  •  Hold: App", 172f, h * 0.83f, paint)
+        paint.textSize = 30f
+        canvas.drawText(displayTitle, 174f, h * 0.72f, paint)
     }
 
     private fun drawSearchBar(canvas: Canvas, w: Int, h: Int) {
@@ -180,33 +181,29 @@ class WidgetTexturePainter {
 
         paint.style = Paint.Style.FILL
         paint.color = Color.parseColor("#FFE8EEF7")
-        paint.textSize = 44f
+        paint.textSize = 46f
         paint.typeface = Typeface.DEFAULT_BOLD
-        canvas.drawText("🔍  Search Google...", 72f, h / 2f + 15f, paint)
+        canvas.drawText("🔍  Search...", 72f, h / 2f + 16f, paint)
     }
 
     private fun drawWeatherBoard(canvas: Canvas, w: Int, h: Int, s: WidgetSnapshot) {
         drawFrame(canvas, w, h, "#FF26A69A", "#FF13222A")
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Sun / cloud emblem
+        // Sun emblem
         paint.color = Color.parseColor("#FFFFCA28")
-        canvas.drawCircle(w * 0.28f, h * 0.34f, 64f, paint)
+        canvas.drawCircle(w * 0.27f, h * 0.38f, 68f, paint)
 
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
         paint.typeface = Typeface.DEFAULT_BOLD
-        paint.textSize = 92f
-        canvas.drawText(s.weatherTemp, w * 0.46f, h * 0.40f, paint)
+        paint.textSize = 96f
+        canvas.drawText(s.weatherTemp, w * 0.46f, h * 0.44f, paint)
 
         paint.textAlign = Paint.Align.CENTER
         paint.color = Color.parseColor("#FF80CBC4")
-        paint.textSize = 42f
-        canvas.drawText(s.weatherCondition, w / 2f, h * 0.65f, paint)
-
-        paint.color = Color.parseColor("#FFB0BEC5")
-        paint.textSize = 26f
-        canvas.drawText("${s.weatherCity} • Tap to refresh", w / 2f, h * 0.84f, paint)
+        paint.textSize = 46f
+        canvas.drawText(s.weatherCondition, w / 2f, h * 0.74f, paint)
     }
 
     private companion object {

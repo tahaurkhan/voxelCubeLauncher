@@ -32,6 +32,7 @@ import com.tahaur.cubelauncher.data.prefs.ThemePreference
 import com.tahaur.cubelauncher.data.prefs.WeatherLocation
 import com.tahaur.cubelauncher.gl.VoxelGLSurfaceView
 import com.tahaur.cubelauncher.gl.VoxelRenderer
+import com.tahaur.cubelauncher.ui.BaseplatePlacementHelper
 import com.tahaur.cubelauncher.ui.HotbarSlotItem
 import com.tahaur.cubelauncher.ui.LauncherHud
 import com.tahaur.cubelauncher.widgets.WidgetDataProvider
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     private var glSurfaceView: VoxelGLSurfaceView? = null
     private var isBuildModeState by mutableStateOf(false)
+    private var isInventoryOpenState by mutableStateOf(false)
     private lateinit var appRepository: AppRepository
     private lateinit var database: LauncherDatabase
     private lateinit var prefs: LauncherPrefs
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
             val isSystemDark = isSystemInDarkTheme()
             var installedApps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
             val isBuildMode = isBuildModeState
+            val isInventoryOpen = isInventoryOpenState
             var activeHotbarItem by remember { mutableStateOf<HotbarSlotItem?>(null) }
             var pendingBreakBlock by remember { mutableStateOf<WorldBlockEntity?>(null) }
 
@@ -169,6 +172,9 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(surfaceView) {
+                surfaceView.setOnSwipeUpInventoryListener {
+                    surfaceView.post { isInventoryOpenState = true }
+                }
                 surfaceView.setOnCameraModeChangedListener { newMode ->
                     scope.launch(Dispatchers.IO) {
                         prefs.setCameraMode(newMode)
@@ -188,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                 if (item.blockType == "APP" && pkg != null && !allowDuplicateApps) {
                                     val existing = dao.getBlockByPackage(pkg)
                                     if (existing != null) {
+                                        surfaceView.performInvalidHaptic()
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(
                                                 this@MainActivity,
@@ -213,6 +220,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
                                 } catch (_: SQLiteConstraintException) {
+                                    surfaceView.performInvalidHaptic()
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(
                                             this@MainActivity,
@@ -240,7 +248,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestBreakConfirmation = { block ->
                             surfaceView.post { pendingBreakBlock = block }
-                        }
+                        },
+                        onHapticSnap = { surfaceView.performSnapHaptic() },
+                        onHapticPageSnap = { surfaceView.performSnapHaptic() },
+                        onHapticInvalid = { surfaceView.performInvalidHaptic() }
                     )
                 )
             }
@@ -254,6 +265,7 @@ class MainActivity : ComponentActivity() {
                     installedApps = installedApps,
                     worldBlocks = worldBlocks,
                     isBuildMode = isBuildMode,
+                    isInventoryOpen = isInventoryOpen,
                     cameraMode = cameraMode,
                     themePreference = themePreference,
                     baseplateWidth = baseplateWidth,
@@ -264,6 +276,7 @@ class MainActivity : ComponentActivity() {
                     pendingBreakBlock = pendingBreakBlock,
                     savedHotbarRecords = savedHotbarRecords,
                     onToggleBuildMode = { isBuildModeState = !isBuildModeState },
+                    onInventoryOpenChange = { isInventoryOpenState = it },
                     onToggleCameraMode = {
                         val next = if (cameraMode == CameraController.Mode.TRACK_1D) {
                             CameraController.Mode.ORBIT_DIORAMA
@@ -282,11 +295,33 @@ class MainActivity : ComponentActivity() {
                     onApplyBaseplateWidth = { newWidth, removeOuterBlocks ->
                         scope.launch(Dispatchers.IO) {
                             if (removeOuterBlocks) {
-                                val minX = -(newWidth / 2)
-                                val maxX = minX + newWidth - 1
-                                dao.deleteBlocksOutsideX(minX, maxX)
+                                val bounds = BaseplatePlacementHelper.boundsForWidth(newWidth)
+                                dao.deleteBlocksOutsideX(bounds.first, bounds.last)
                             }
                             prefs.setBaseplateWidth(newWidth)
+                        }
+                    },
+                    onAdjustIslandWidth = { delta ->
+                        val targetWidth = (baseplateWidth + delta).coerceIn(15, 20)
+                        if (targetWidth != baseplateWidth) {
+                            scope.launch(Dispatchers.IO) {
+                                val hasOuterBlocks = BaseplatePlacementHelper
+                                    .blocksOutsideWidth(dao.getAllBlocks(), targetWidth)
+                                    .isNotEmpty()
+                                if (hasOuterBlocks) {
+                                    surfaceView.performInvalidHaptic()
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Move outer blocks inward first",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                } else {
+                                    surfaceView.performSnapHaptic()
+                                    prefs.setBaseplateWidth(targetWidth)
+                                }
+                            }
                         }
                     },
                     onToggleAllowDuplicateApps = { allow ->
@@ -345,30 +380,12 @@ class MainActivity : ComponentActivity() {
                                 return@launch
                             }
                             val existingBlocks = dao.getAllBlocks()
-                            val minX = -(baseplateWidth / 2)
-                            val maxX = minX + baseplateWidth - 1
-                            val xOrder = buildList {
-                                add(0)
-                                for (offset in 1..baseplateWidth) {
-                                    if (-offset in minX..maxX) add(-offset)
-                                    if (offset in minX..maxX) add(offset)
-                                }
-                            }
-                            var placedCoord: Pair<Int, Int>? = null
-                            outer@ for (z in listOf(0, -1, -2)) {
-                                for (x in xOrder) {
-                                    val occupied = existingBlocks.any { b ->
-                                        x in b.x until (b.x + b.spanX) &&
-                                            0 in b.y until (b.y + b.spanY) &&
-                                            z in b.z until (b.z + b.spanZ)
-                                    }
-                                    if (!occupied) {
-                                        placedCoord = x to z
-                                        break@outer
-                                    }
-                                }
-                            }
+                            val placedCoord = BaseplatePlacementHelper.findFirstAvailableBaseplateCell(
+                                existingBlocks = existingBlocks,
+                                baseplateWidth = baseplateWidth
+                            )
                             if (placedCoord == null) {
+                                surfaceView.performInvalidHaptic()
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(
                                         this@MainActivity,
@@ -393,6 +410,7 @@ class MainActivity : ComponentActivity() {
                                         packageName = packageName
                                     )
                                 )
+                                surfaceView.performSnapHaptic()
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(
                                         this@MainActivity,
@@ -401,6 +419,7 @@ class MainActivity : ComponentActivity() {
                                     ).show()
                                 }
                             } catch (_: SQLiteConstraintException) {
+                                surfaceView.performInvalidHaptic()
                             }
                         }
                     },
@@ -429,6 +448,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             isBuildModeState = false
+            isInventoryOpenState = false
             glSurfaceView?.recenterCamera()
         }
     }

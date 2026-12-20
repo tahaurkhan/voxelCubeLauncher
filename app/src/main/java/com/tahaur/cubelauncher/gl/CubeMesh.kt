@@ -72,6 +72,24 @@ class CubeMesh {
         GLES30.glBindVertexArray(0)
     }
 
+    fun drawSideFaces() {
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 24)
+        GLES30.glBindVertexArray(0)
+    }
+
+    fun drawTopFace() {
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 24, 6)
+        GLES30.glBindVertexArray(0)
+    }
+
+    fun drawBottomFace() {
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 30, 6)
+        GLES30.glBindVertexArray(0)
+    }
+
     fun release() {
         GLES30.glDeleteBuffers(1, intArrayOf(vboId), 0)
         GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)

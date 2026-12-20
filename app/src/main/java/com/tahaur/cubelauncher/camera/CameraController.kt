@@ -29,6 +29,7 @@ class CameraController {
 
     private var viewportWidth: Int = 1
     private var viewportHeight: Int = 1
+    private var viewportAspect: Float = 1.0f
 
     val currentSpeed: Float
         get() = if (mode == Mode.TRACK_1D && transitionProgress < 0.1f) {
@@ -52,8 +53,14 @@ class CameraController {
     fun onViewportChanged(width: Int, height: Int) {
         viewportWidth = width.coerceAtLeast(1)
         viewportHeight = height.coerceAtLeast(1)
-        val aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
-        Matrix.perspectiveM(projectionMatrix, 0, FOV_DEGREES, aspect, NEAR_PLANE, FAR_PLANE)
+        viewportAspect = viewportWidth.toFloat() / viewportHeight.toFloat()
+        val effectiveFov = if (viewportAspect < 1.0f) {
+            val portraitFactor = (1.0f / viewportAspect.coerceAtLeast(0.45f)).coerceIn(1.0f, 2.2f)
+            (FOV_DEGREES + (portraitFactor - 1.0f) * 14.0f).coerceAtMost(62.0f)
+        } else {
+            FOV_DEGREES
+        }
+        Matrix.perspectiveM(projectionMatrix, 0, effectiveFov, viewportAspect, NEAR_PLANE, FAR_PLANE)
     }
 
     fun onSingleFingerDrag(deltaPixelsX: Float, deltaPixelsY: Float, dtSeconds: Float) {
@@ -110,15 +117,25 @@ class CameraController {
 
         val smoothT = transitionProgress * transitionProgress * (3.0f - 2.0f * transitionProgress)
 
+        val portraitPullback = if (viewportAspect < 1.0f) {
+            ((1.0f - viewportAspect) * 3.2f).coerceIn(0.0f, 1.8f)
+        } else {
+            0.0f
+        }
         val trackEyeX = track1DCamera.cameraX
-        val trackEyeY = Track1DCamera.EYE_Y
-        val trackEyeZ = Track1DCamera.EYE_Z
+        val trackEyeY = Track1DCamera.EYE_Y + portraitPullback * 0.18f
+        val trackEyeZ = Track1DCamera.EYE_Z + portraitPullback
         val trackLookX = track1DCamera.cameraX
-        val trackLookY = Track1DCamera.LOOK_Y
+        val trackLookY = Track1DCamera.LOOK_Y - portraitPullback * 0.05f
         val trackLookZ = Track1DCamera.LOOK_Z
 
+        val orbitDistanceMultiplier = if (viewportAspect < 1.0f) {
+            (1.0f + (1.0f - viewportAspect) * 0.65f).coerceIn(1.0f, 1.45f)
+        } else {
+            1.0f
+        }
         orbitDioramaCamera.targetCenterX = 0.0f
-        orbitDioramaCamera.computeEyeAndTarget(orbitEye, orbitTarget)
+        orbitDioramaCamera.computeEyeAndTarget(orbitEye, orbitTarget, orbitDistanceMultiplier)
 
         val eyeX = lerp(trackEyeX, orbitEye[0], smoothT)
         val eyeY = lerp(trackEyeY, orbitEye[1], smoothT)

@@ -2,6 +2,11 @@ package com.tahaur.cubelauncher.ui
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -37,6 +42,7 @@ fun LauncherHud(
     installedApps: List<InstalledApp>,
     worldBlocks: List<WorldBlockEntity>,
     isBuildMode: Boolean,
+    isInventoryOpen: Boolean,
     cameraMode: CameraController.Mode,
     themePreference: ThemePreference,
     baseplateWidth: Int,
@@ -47,9 +53,11 @@ fun LauncherHud(
     pendingBreakBlock: WorldBlockEntity?,
     savedHotbarRecords: List<HotbarSlotRecord?>?,
     onToggleBuildMode: () -> Unit,
+    onInventoryOpenChange: (Boolean) -> Unit,
     onToggleCameraMode: () -> Unit,
     onSelectThemePreference: (ThemePreference) -> Unit,
     onApplyBaseplateWidth: (newWidth: Int, removeOuterBlocks: Boolean) -> Unit,
+    onAdjustIslandWidth: (Int) -> Unit,
     onToggleAllowDuplicateApps: (Boolean) -> Unit,
     onUpdateWeatherCity: (String) -> Unit,
     onSelectMusicApp: (packageName: String?, label: String?) -> Unit,
@@ -112,7 +120,6 @@ fun LauncherHud(
     }
 
     var selectedSlotIndex by remember { mutableIntStateOf(0) }
-    var isInventoryOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
     var hotbarSlots by remember { mutableStateOf<List<HotbarSlotItem?>>(List(6) { null }) }
     var hotbarHydrated by remember { mutableStateOf(false) }
@@ -173,7 +180,7 @@ fun LauncherHud(
         when {
             pendingBreakBlock != null -> onDismissBreak()
             isSettingsOpen -> isSettingsOpen = false
-            isInventoryOpen -> isInventoryOpen = false
+            isInventoryOpen -> onInventoryOpenChange(false)
             isBuildMode -> onToggleBuildMode()
         }
     }
@@ -204,26 +211,29 @@ fun LauncherHud(
         BuildControls(
             isBuildMode = isBuildMode,
             cameraMode = cameraMode,
+            baseplateWidth = baseplateWidth,
             onOpenSettings = { isSettingsOpen = true },
             onToggleBuildMode = onToggleBuildMode,
             onToggleCameraMode = onToggleCameraMode,
+            onAdjustIslandWidth = onAdjustIslandWidth,
             modifier = Modifier.align(Alignment.TopEnd)
         )
 
-        HotbarOverlay(
-            slots = hotbarSlots,
-            selectedSlotIndex = selectedSlotIndex,
-            onSlotSelected = { index ->
-                val tappedItem = hotbarSlots.getOrNull(index)
-                if (!isBuildMode && tappedItem?.blockType == "APP" && tappedItem.packageName != null) {
-                    onLaunchAppFromInventory(tappedItem.packageName)
-                } else {
-                    selectedSlotIndex = index
-                }
-            },
-            onSwipeUpInventory = { isInventoryOpen = true },
+        AnimatedVisibility(
+            visible = isBuildMode,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { it }),
             modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        ) {
+            HotbarOverlay(
+                slots = hotbarSlots,
+                selectedSlotIndex = selectedSlotIndex,
+                onSlotSelected = { index ->
+                    selectedSlotIndex = index
+                },
+                onSwipeUpInventory = { onInventoryOpenChange(true) }
+            )
+        }
 
         InventoryDrawer(
             visible = isInventoryOpen,
@@ -242,14 +252,14 @@ fun LauncherHud(
                 )
                 hotbarSlots = updated
                 persistSlots(updated)
-                isInventoryOpen = false
+                onInventoryOpenChange(false)
             },
             onDropAppToBaseplate = { app ->
-                isInventoryOpen = false
+                onInventoryOpenChange(false)
                 onDropAppToBaseplate(app.packageName, app.label)
             },
             onLaunchApp = { app ->
-                isInventoryOpen = false
+                onInventoryOpenChange(false)
                 onLaunchAppFromInventory(app.packageName)
             },
             onAssignWidgetToHotbar = { widget ->
@@ -265,9 +275,9 @@ fun LauncherHud(
                 )
                 hotbarSlots = updated
                 persistSlots(updated)
-                isInventoryOpen = false
+                onInventoryOpenChange(false)
             },
-            onDismiss = { isInventoryOpen = false }
+            onDismiss = { onInventoryOpenChange(false) }
         )
 
         SettingsDialog(

@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,11 +51,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,6 +112,7 @@ fun InventoryDrawer(
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(visible) {
         if (!visible) {
@@ -167,9 +173,26 @@ fun InventoryDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .pointerInput(Unit) {
-                                detectVerticalDragGestures { _, dragAmount ->
-                                    if (dragAmount > 24f) {
-                                        onDismiss()
+                                var accumulatedDragY = 0f
+                                var dismissed = false
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        accumulatedDragY = 0f
+                                        dismissed = false
+                                    },
+                                    onDragEnd = {
+                                        accumulatedDragY = 0f
+                                        dismissed = false
+                                    },
+                                    onDragCancel = {
+                                        accumulatedDragY = 0f
+                                        dismissed = false
+                                    }
+                                ) { _, dragAmount ->
+                                    accumulatedDragY += dragAmount
+                                    if (!dismissed && accumulatedDragY > 36f) {
+                                        dismissed = true
+                                        closeDrawer()
                                     }
                                 }
                             },
@@ -202,7 +225,7 @@ fun InventoryDrawer(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color(0xFF2B303C))
-                                    .clickable { onDismiss() }
+                                    .clickable { closeDrawer() }
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -231,6 +254,8 @@ fun InventoryDrawer(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
                                 textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
                                 cursorBrush = SolidColor(Color(0xFF69F0AE)),
                                 modifier = Modifier.fillMaxWidth()
@@ -289,79 +314,97 @@ fun InventoryDrawer(
                             }
                         }
                         Text(
-                            text = if (!isBuildMode) {
-                                "Tap: Open app  •  Hold: Place on baseplate  •  ＋: Pin to slot"
-                            } else {
-                                "Tap: Pin to slot ${selectedSlotIndex + 1}  •  Hold: Place on baseplate"
-                            },
+                            text = "Tap: Open app  •  Hold: Place on island  •  ＋: Pin to slot ${selectedSlotIndex + 1}",
                             color = Color(0xFF8C95A6),
                             fontSize = 10.sp,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 82.dp),
-                            contentPadding = PaddingValues(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(filteredApps, key = { it.uniqueKey }) { app ->
-                                Box(
-                                    modifier = Modifier
-                                        .background(Color(0xFF242934), RoundedCornerShape(6.dp))
-                                        .border(
-                                            1.dp,
-                                            if (!isBuildMode) Color(0xFF4C6B5A) else Color(0xFF3C4352),
-                                            RoundedCornerShape(6.dp)
-                                        )
-                                        .combinedClickable(
-                                            onClick = {
-                                                if (!isBuildMode) {
+                        if (filteredApps.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isSearching) {
+                                        "No apps matching \"${searchQuery.trim()}\""
+                                    } else {
+                                        "No installed apps found"
+                                    },
+                                    color = Color(0xFF8C95A6),
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 82.dp),
+                                contentPadding = PaddingValues(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(filteredApps, key = { it.uniqueKey }) { app ->
+                                    Box(
+                                        modifier = Modifier
+                                            .background(Color(0xFF242934), RoundedCornerShape(6.dp))
+                                            .border(
+                                                1.dp,
+                                                Color(0xFF4C6B5A),
+                                                RoundedCornerShape(6.dp)
+                                            )
+                                            .combinedClickable(
+                                                onClick = {
                                                     keyboardController?.hide()
                                                     onLaunchApp(app)
-                                                } else {
-                                                    onAssignAppToHotbar(app)
+                                                },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    keyboardController?.hide()
+                                                    onDropAppToBaseplate(app)
                                                 }
-                                            },
-                                            onLongClick = {
-                                                keyboardController?.hide()
-                                                onDropAppToBaseplate(app)
-                                            }
-                                        )
-                                        .padding(horizontal = 6.dp, vertical = 8.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 8.dp)
                                     ) {
-                                        Image(
-                                            bitmap = app.iconBitmap,
-                                            contentDescription = app.label,
-                                            modifier = Modifier.size(42.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(5.dp))
-                                        Text(
-                                            text = app.label,
-                                            color = Color(0xFFE6ECF5),
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                    if (!isBuildMode) {
-                                        Text(
-                                            text = "＋",
-                                            color = Color(0xFF69F0AE),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Image(
+                                                bitmap = app.iconBitmap,
+                                                contentDescription = app.label,
+                                                modifier = Modifier.size(42.dp)
+                                            )
+                                            Spacer(modifier = Modifier.height(5.dp))
+                                            Text(
+                                                text = app.label,
+                                                color = Color(0xFFE6ECF5),
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                        Box(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0xCC12151B))
-                                                .clickable { onAssignAppToHotbar(app) }
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                                        )
+                                                .size(26.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(Color(0xD912151B))
+                                                .border(1.dp, Color(0x5569F0AE), RoundedCornerShape(5.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    keyboardController?.hide()
+                                                    onAssignAppToHotbar(app)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "＋",
+                                                color = Color(0xFF69F0AE),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -374,22 +417,39 @@ fun InventoryDrawer(
                                     it.description.lowercase().contains(query)
                             }
                         }
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 136.dp),
-                            contentPadding = PaddingValues(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(filteredWidgets, key = { it.blockType }) { widget ->
-                                val thumb = widgetThumbnails[widget.blockType]
-                                Column(
-                                    modifier = Modifier
-                                        .background(Color(0xFF242934), RoundedCornerShape(6.dp))
-                                        .border(1.dp, Color(0xFF3C4352), RoundedCornerShape(6.dp))
-                                        .clickable { onAssignWidgetToHotbar(widget) }
-                                        .padding(8.dp)
-                                ) {
+                        if (filteredWidgets.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No widgets matching \"${searchQuery.trim()}\"",
+                                    color = Color(0xFF8C95A6),
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 136.dp),
+                                contentPadding = PaddingValues(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(filteredWidgets, key = { it.blockType }) { widget ->
+                                    val thumb = widgetThumbnails[widget.blockType]
+                                    Column(
+                                        modifier = Modifier
+                                            .background(Color(0xFF242934), RoundedCornerShape(6.dp))
+                                            .border(1.dp, Color(0xFF3C4352), RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                keyboardController?.hide()
+                                                onAssignWidgetToHotbar(widget)
+                                            }
+                                            .padding(8.dp)
+                                    ) {
                                     if (thumb != null) {
                                         Image(
                                             bitmap = thumb,
@@ -435,6 +495,7 @@ fun InventoryDrawer(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

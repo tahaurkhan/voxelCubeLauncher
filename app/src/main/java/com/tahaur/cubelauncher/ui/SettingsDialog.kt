@@ -1,5 +1,6 @@
 package com.tahaur.cubelauncher.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,12 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +82,15 @@ fun SettingsDialog(
     var confirmReset by remember { mutableStateOf(false) }
     var cityInput by remember(weatherLocation.city) { mutableStateOf(weatherLocation.city) }
     var showMusicPicker by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    BackHandler(enabled = pendingShrinkWidth != null || showMusicPicker) {
+        if (pendingShrinkWidth != null) {
+            pendingShrinkWidth = null
+        } else if (showMusicPicker) {
+            showMusicPicker = false
+        }
+    }
 
     val sortedMusicApps = remember(installedApps) {
         val keywords = listOf("music", "spotify", "audio", "player", "sound", "fm", "radio", "saavn", "wynk", "gaana", "vlc", "podcast")
@@ -90,11 +106,7 @@ fun SettingsDialog(
         val clamped = targetWidth.coerceIn(15, 20)
         if (clamped == baseplateWidth) return
 
-        val newMinX = -(clamped / 2)
-        val newMaxX = newMinX + clamped - 1
-        val affected = worldBlocks.count { b ->
-            b.x < newMinX || (b.x + b.spanX - 1) > newMaxX
-        }
+        val affected = BaseplatePlacementHelper.blocksOutsideWidth(worldBlocks, clamped).size
         if (clamped < baseplateWidth && affected > 0) {
             pendingShrinkWidth = clamped
             pendingShrinkCount = affected
@@ -107,6 +119,8 @@ fun SettingsDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0x99000000))
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -323,6 +337,16 @@ fun SettingsDialog(
                         value = cityInput,
                         onValueChange = { cityInput = it },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                keyboardController?.hide()
+                                val trimmed = cityInput.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onUpdateWeatherCity(trimmed)
+                                }
+                            }
+                        ),
                         textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
                         cursorBrush = SolidColor(Color(0xFF69F0AE)),
                         modifier = Modifier
@@ -337,7 +361,13 @@ fun SettingsDialog(
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF1F3B36))
                             .border(1.dp, Color(0xFF26A69A), RoundedCornerShape(6.dp))
-                            .clickable { onUpdateWeatherCity(cityInput) }
+                            .clickable {
+                                keyboardController?.hide()
+                                val trimmed = cityInput.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onUpdateWeatherCity(trimmed)
+                                }
+                            }
                             .padding(horizontal = 12.dp, vertical = 9.dp)
                     ) {
                         Text(

@@ -27,13 +27,18 @@ class OrbitDioramaCamera {
         distance = (distance / scaleFactor).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
     }
 
-    fun computeEyeAndTarget(outEye: FloatArray, outTarget: FloatArray) {
+    fun computeEyeAndTarget(
+        outEye: FloatArray,
+        outTarget: FloatArray,
+        distanceMultiplier: Float = 1.0f
+    ) {
         val yawRad = Math.toRadians(yawDegrees.toDouble())
         val pitchRad = Math.toRadians(pitchDegrees.toDouble())
 
-        val horiz = distance * cos(pitchRad).toFloat()
+        val effectiveDistance = distance * distanceMultiplier
+        val horiz = effectiveDistance * cos(pitchRad).toFloat()
         outEye[0] = targetCenterX + horiz * sin(yawRad).toFloat()
-        outEye[1] = TARGET_Y + distance * sin(pitchRad).toFloat()
+        outEye[1] = TARGET_Y + effectiveDistance * sin(pitchRad).toFloat()
         outEye[2] = TARGET_Z + horiz * cos(yawRad).toFloat()
 
         outTarget[0] = targetCenterX

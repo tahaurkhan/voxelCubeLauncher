@@ -25,7 +25,10 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         val onLaunchApp: (String) -> Unit,
         val onPlaceBlock: (x: Int, y: Int, z: Int) -> Unit,
         val onMoveBlock: (blockId: Long, x: Int, y: Int, z: Int) -> Unit,
-        val onRequestBreakConfirmation: (WorldBlockEntity) -> Unit
+        val onRequestBreakConfirmation: (WorldBlockEntity) -> Unit,
+        val onHapticSnap: () -> Unit = {},
+        val onHapticPageSnap: () -> Unit = {},
+        val onHapticInvalid: () -> Unit = {}
     )
 
     private data class CloudSpec(
@@ -161,6 +164,13 @@ class VoxelRenderer : GLSurfaceView.Renderer {
     private var ghostValid: Boolean = false
     private var ghostExpireNanos: Long = 0L
 
+    private var pressedBlockId: Long = -1L
+    private var pressedDepth: Float = 0.0f
+    private var isPressActive: Boolean = false
+
+    val currentCameraMode: CameraController.Mode
+        get() = cameraController.mode
+
     fun setEnvironmentTheme(theme: EnvironmentTheme) {
         if (activeTheme != theme) {
             activeTheme = theme
@@ -206,6 +216,9 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         gridDirty = false
 
         cameraController.track1DCamera.setBounds(minIslandX.toFloat(), maxIslandX.toFloat())
+        cameraController.track1DCamera.onSnapTick = {
+            callbacks?.onHapticPageSnap?.invoke()
+        }
         lastFrameNanos = System.nanoTime()
     }
 
@@ -226,6 +239,15 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         lastFrameNanos = nowNanos
 
         cameraController.update(dtSeconds)
+
+        if (isPressActive) {
+            pressedDepth = (pressedDepth + dtSeconds * 18.0f).coerceAtMost(1.0f)
+        } else if (pressedDepth > 0.0f) {
+            pressedDepth = (pressedDepth - dtSeconds * 12.0f).coerceAtLeast(0.0f)
+            if (pressedDepth == 0.0f) {
+                pressedBlockId = -1L
+            }
+        }
 
         if (movingBlock == null && ghostWorldCell != null && nowNanos > ghostExpireNanos) {
             ghostWorldCell = null
@@ -299,16 +321,11 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         }
         GLES30.glDepthMask(true)
 
-        // Single dynamic 15..20 x 1 x 3 baseplate at y = -1
-        shaderProgram.setInt(useTextureLocation, 0)
-        drawBlockGeometry(
-            viewProjectionMatrix = viewProjectionMatrix,
-            x = minIslandX, y = -1, z = -2,
-            spanX = baseplateWidth, spanY = 1, spanZ = 3,
-            r = theme.baseR, g = theme.baseG, b = theme.baseB, a = 1.0f
-        )
+        // Dynamic 15..20 x 1 x 3 tiled baseplate at y = -1
+        drawTexturedBaseplate(viewProjectionMatrix)
 
         if (isBuildMode && gridVaoId != 0) {
+            shaderProgram.setInt(useTextureLocation, 0)
             shaderProgram.setMatrix4fv(mvpMatrixLocation, viewProjectionMatrix)
             shaderProgram.setVector4f(baseColorLocation, 1.0f, 1.0f, 1.0f, 0.45f)
             GLES30.glBindVertexArray(gridVaoId)
@@ -320,13 +337,17 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         for (block in blocksSnapshot) {
             if (movingBlock?.id == block.id) continue
             val pkg = block.packageName
+            val press = if (block.id == pressedBlockId) pressedDepth else 0.0f
+            val pressOffsetY = -0.14f * press
+            val pressScale = 1.0f - 0.04f * press
 
             if (block.blockType == "APP" && pkg != null) {
                 val frontTexId = textureAtlas.getOrCreateAppTexture(pkg)
                 drawTexturedBlock(
                     viewProjectionMatrix, block.x, block.y, block.z,
                     block.spanX, block.spanY, block.spanZ,
-                    frontTexId, textureAtlas.sideFrameTextureId
+                    frontTexId, textureAtlas.sideFrameTextureId,
+                    pressOffsetY, pressScale
                 )
             } else if (block.blockType.startsWith("WIDGET_") && widgetSnapshot != null) {
                 val frontTexId = textureAtlas.getOrCreateWidgetTexture(
@@ -339,7 +360,8 @@ class VoxelRenderer : GLSurfaceView.Renderer {
                 drawTexturedBlock(
                     viewProjectionMatrix, block.x, block.y, block.z,
                     block.spanX, block.spanY, block.spanZ,
-                    frontTexId, textureAtlas.sideFrameTextureId
+                    frontTexId, textureAtlas.sideFrameTextureId,
+                    pressOffsetY, pressScale
                 )
             } else {
                 shaderProgram.setInt(useTextureLocation, 0)
@@ -398,8 +420,27 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
 
-    fun onTouchDown() {
+    fun onTouchDown(screenX: Float, screenY: Float) {
         cameraController.stopInertia()
+        val blocksSnapshot = worldBlocks
+        val hit = Raycaster.raycast(
+            screenX = screenX,
+            screenY = screenY,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            viewProjectionMatrix = cameraController.getViewProjectionMatrix(),
+            blocks = buildRaycastTargets(blocksSnapshot, includeBaseplate = false)
+        )
+        if (hit != null) {
+            pressedBlockId = hit.blockId
+            isPressActive = true
+        } else {
+            isPressActive = false
+        }
+    }
+
+    fun onTouchRelease() {
+        isPressActive = false
     }
 
     fun onDrag(deltaPixelsX: Float, deltaPixelsY: Float, dtSeconds: Float) {
@@ -464,7 +505,10 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         ghostExpireNanos = System.nanoTime() + GHOST_FLASH_NANOS
 
         if (valid) {
+            callbacks?.onHapticSnap?.invoke()
             callbacks?.onPlaceBlock?.invoke(target.x, target.y, target.z)
+        } else {
+            callbacks?.onHapticInvalid?.invoke()
         }
     }
 
@@ -534,6 +578,7 @@ class VoxelRenderer : GLSurfaceView.Renderer {
             hit.adjacentGridCell, hit.hitFaceNormal,
             dragged.spanX, dragged.spanY, dragged.spanZ
         )
+        val cellChanged = target != ghostWorldCell
         ghostWorldCell = target
         ghostSpanX = dragged.spanX
         ghostSpanY = dragged.spanY
@@ -543,6 +588,9 @@ class VoxelRenderer : GLSurfaceView.Renderer {
             dragged.spanX, dragged.spanY, dragged.spanZ,
             blocksSnapshot, dragged.id
         )
+        if (cellChanged && ghostValid) {
+            callbacks?.onHapticSnap?.invoke()
+        }
     }
 
     fun onMoveDragEnd() {
@@ -553,9 +601,14 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         ghostWorldCell = null
         ghostValid = false
 
-        if (dragged != null && target != null && valid) {
-            if (target.x != dragged.x || target.y != dragged.y || target.z != dragged.z) {
-                callbacks?.onMoveBlock?.invoke(dragged.id, target.x, target.y, target.z)
+        if (dragged != null && target != null) {
+            if (valid) {
+                if (target.x != dragged.x || target.y != dragged.y || target.z != dragged.z) {
+                    callbacks?.onHapticSnap?.invoke()
+                    callbacks?.onMoveBlock?.invoke(dragged.id, target.x, target.y, target.z)
+                }
+            } else {
+                callbacks?.onHapticInvalid?.invoke()
             }
         }
     }
@@ -718,9 +771,11 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         viewProjectionMatrix: FloatArray,
         x: Int, y: Int, z: Int,
         spanX: Int, spanY: Int, spanZ: Int,
-        frontTextureId: Int, sideTextureId: Int
+        frontTextureId: Int, sideTextureId: Int,
+        offsetY: Float = 0.0f,
+        scaleFactor: Float = 1.0f
     ) {
-        setModelMvp(viewProjectionMatrix, x, y, z, spanX, spanY, spanZ)
+        setModelMvp(viewProjectionMatrix, x, y, z, spanX, spanY, spanZ, offsetY, scaleFactor)
         shaderProgram.setInt(useTextureLocation, 1)
         shaderProgram.setVector4f(baseColorLocation, 1.0f, 1.0f, 1.0f, 1.0f)
 
@@ -731,18 +786,57 @@ class VoxelRenderer : GLSurfaceView.Renderer {
         cubeMesh.drawOtherFaces()
     }
 
+    private fun drawTexturedBaseplate(viewProjectionMatrix: FloatArray) {
+        shaderProgram.setInt(useTextureLocation, 1)
+        shaderProgram.setVector4f(baseColorLocation, 1.0f, 1.0f, 1.0f, 1.0f)
+
+        val minX = minIslandX
+        val maxX = maxIslandX
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureAtlas.baseplateTopTextureId)
+        for (bx in minX..maxX) {
+            for (bz in -2..0) {
+                setModelMvp(viewProjectionMatrix, bx, -1, bz, 1, 1, 1)
+                cubeMesh.drawTopFace()
+            }
+        }
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureAtlas.baseplateSideTextureId)
+        for (bx in minX..maxX) {
+            for (bz in -2..0) {
+                setModelMvp(viewProjectionMatrix, bx, -1, bz, 1, 1, 1)
+                cubeMesh.drawSideFaces()
+            }
+        }
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureAtlas.baseplateBottomTextureId)
+        for (bx in minX..maxX) {
+            for (bz in -2..0) {
+                setModelMvp(viewProjectionMatrix, bx, -1, bz, 1, 1, 1)
+                cubeMesh.drawBottomFace()
+            }
+        }
+    }
+
     private fun setModelMvp(
         viewProjectionMatrix: FloatArray,
         x: Int, y: Int, z: Int,
-        spanX: Int, spanY: Int, spanZ: Int
+        spanX: Int, spanY: Int, spanZ: Int,
+        offsetY: Float = 0.0f,
+        scaleFactor: Float = 1.0f
     ) {
         val centerX = x + (spanX - 1) * 0.5f
-        val centerY = y + (spanY - 1) * 0.5f
+        val centerY = y + (spanY - 1) * 0.5f + offsetY
         val centerZ = z + (spanZ - 1) * 0.5f
 
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, centerX, centerY, centerZ)
-        Matrix.scaleM(modelMatrix, 0, spanX.toFloat(), spanY.toFloat(), spanZ.toFloat())
+        Matrix.scaleM(
+            modelMatrix, 0,
+            spanX.toFloat() * scaleFactor,
+            spanY.toFloat() * scaleFactor,
+            spanZ.toFloat() * scaleFactor
+        )
         Matrix.multiplyMM(mvpMatrix, 0, viewProjectionMatrix, 0, modelMatrix, 0)
         shaderProgram.setMatrix4fv(mvpMatrixLocation, mvpMatrix)
     }

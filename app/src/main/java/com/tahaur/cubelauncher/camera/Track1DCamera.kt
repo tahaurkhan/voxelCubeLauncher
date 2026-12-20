@@ -18,6 +18,7 @@ class Track1DCamera(
 
     private var velocityX: Float = 0.0f
     private var lastStepSpeed: Float = 0.0f
+    var onSnapTick: (() -> Unit)? = null
 
     /** Instantaneous horizontal speed in world units/sec (used for hand walk bobbing). */
     val currentSpeed: Float
@@ -43,6 +44,7 @@ class Track1DCamera(
         velocityX = 0.0f
         val prevX = cameraX
         cameraX = (cameraX - deltaXWorld).coerceIn(minX, maxX)
+        checkSnapTick(prevX, cameraX)
         val safeDt = dtSeconds.coerceAtLeast(1f / 120f)
         lastStepSpeed = abs(cameraX - prevX) / safeDt
     }
@@ -63,6 +65,7 @@ class Track1DCamera(
         if (abs(velocityX) > VELOCITY_EPSILON) {
             val prevX = cameraX
             cameraX = (cameraX + velocityX * dtSeconds).coerceIn(minX, maxX)
+            checkSnapTick(prevX, cameraX)
             if (cameraX == minX || cameraX == maxX) {
                 velocityX = 0.0f
             } else {
@@ -73,6 +76,17 @@ class Track1DCamera(
             velocityX = 0.0f
             lastStepSpeed *= exp(-IDLE_SPEED_DECAY * dtSeconds)
             if (lastStepSpeed < 0.01f) lastStepSpeed = 0.0f
+        }
+    }
+
+    private fun checkSnapTick(prevX: Float, newX: Float) {
+        if (prevX == newX) return
+        val hitMin = prevX > minX && newX == minX
+        val hitMax = prevX < maxX && newX == maxX
+        val prevPage = (prevX / ISLAND_STRIDE).roundToInt()
+        val newPage = (newX / ISLAND_STRIDE).roundToInt()
+        if (hitMin || hitMax || prevPage != newPage) {
+            onSnapTick?.invoke()
         }
     }
 
